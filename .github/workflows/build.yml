@@ -28,4 +28,9 @@ jobs:
         run: |
           zip="dist/hueforge_export-${GITHUB_REF_NAME#v}.zip"
           test -f "$zip" || { echo "Tag does not match the version in plugin.json" >&2; exit 1; }
-          gh release create "$GITHUB_REF_NAME" "$zip" --verify-tag --title "HueForge Export ${GITHUB_REF_NAME#v}" --generate-notes
+          # A release published on the GitHub website already exists by now and only needs the ZIP.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$zip" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$zip" --verify-tag --title "HueForge Export ${GITHUB_REF_NAME#v}" --generate-notes
+          fi
