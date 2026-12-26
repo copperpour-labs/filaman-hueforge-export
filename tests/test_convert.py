@@ -47,6 +47,13 @@ def test_td(value, td):
     assert c.parse_td(value) == td
 
 
+@pytest.mark.parametrize("value, flag", [
+    (True, True), ("true", True), (False, False), ("false", False), (None, False), ("", False), (0, False),
+])
+def test_flag(value, flag):
+    assert c.parse_flag(value) is flag
+
+
 def test_incomplete_filaments_are_not_exported():
     rows = c.build_rows([
         source(1), source(2, td=None, color_name="A"), source(3, colors=(), color_name="B"),

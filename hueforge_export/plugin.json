@@ -2,7 +2,7 @@
   "plugin_key": "hueforge_export",
   "name": "HueForge Export",
   "plugin_type": "integration",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Exports the filaments you own as a HueForge filament library, with brand, name, color, material and transmission distance (TD). Download it as a file or let HueForge subscribe to it.",
   "author": "copperpour-labs",
   "icon": "icon.svg",

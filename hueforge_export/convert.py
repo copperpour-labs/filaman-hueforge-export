@@ -78,6 +78,11 @@ def parse_td(value: Any) -> float | None:
     return number if math.isfinite(number) and 0 < number <= MAX_TD else None
 
 
+def parse_flag(value: Any) -> bool:
+    """FilaMan's own filament form stores checkboxes as "true" and "false", this plugin as True."""
+    return value is True or value == "true"
+
+
 def parse_color(value: Any) -> str | None:
     match = _HEX.fullmatch(value.strip()) if isinstance(value, str) else None
     return f"#{match[1].lower()}" if match else None

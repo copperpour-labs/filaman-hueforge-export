@@ -74,7 +74,7 @@ async def load_rows(db: AsyncSession) -> tuple[list[convert.Row], dict[int, str]
                 multicolor=f.color_mode != "single",
                 td=custom.get(TD_FIELD),
                 brand_override=str(custom.get(BRAND_FIELD) or ""),
-                excluded=custom.get(SKIP_FIELD) is True,
+                excluded=convert.parse_flag(custom.get(SKIP_FIELD)),
             )
         )
     return convert.build_rows(sources), manufacturers

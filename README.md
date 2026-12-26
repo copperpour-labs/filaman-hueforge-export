@@ -22,7 +22,7 @@ HueForge 0.9.4.5 accepts the address. It keeps its own Owned marks for community
 
 ## Develop
 
-`PYTHONPATH=. pytest tests` runs the converter tests. `scripts/build.sh` builds the ZIP. Publishing a release with a tag such as `v0.1.2` builds the ZIP and attaches it. The tag must match the version in `plugin.json`.
+`PYTHONPATH=. pytest tests` runs the converter tests. `scripts/build.sh` builds the ZIP. Publishing a release with a tag such as `v0.1.3` builds the ZIP and attaches it. The tag must match the version in `plugin.json`.
 
 ## Compatibility
 
