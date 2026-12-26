@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FilaMan - HueForge Export</title>
+<script>document.documentElement.setAttribute('data-theme', localStorage.getItem('theme') || 'brand');</script>
+<style>
+  html { --text:#e9f3ec; --muted:#b5c7bd; --accent:#4ee3a2; --warn:#ffb454; --bad:#ff7a7a; --line:rgba(255,255,255,.14); --chip:rgba(255,255,255,.06); color-scheme:dark; }
+  html[data-theme="dark"] { --text:#eef1f7; --muted:#9aa4b7; --accent:#73d1ff; }
+  html[data-theme="light"] { --text:#1a231e; --muted:#53645a; --accent:#14774f; --warn:#955600; --bad:#c62828; --line:rgba(26,35,30,.18); --chip:rgba(26,35,30,.05); color-scheme:light; }
+  body { margin:0; padding:4px 2px 32px; background:transparent; color:var(--text); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:16px; margin:0 0 6px; }
+  p { margin:0 0 12px; color:var(--muted); max-width:46rem; }
+  section { border:1px solid var(--line); border-radius:12px; padding:16px; margin:16px 0; background:var(--chip); }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .row > .grow { flex:1; min-width:12rem; }
+  button, .file { font:inherit; color:var(--text); background:var(--chip); border:1px solid var(--line); border-radius:8px; padding:6px 14px; cursor:pointer; }
+  button.primary { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  .file input { position:absolute; opacity:0; width:1px; height:1px; }
+  :focus-visible, .file:focus-within { outline:2px solid var(--accent); outline-offset:1px; }
+  input[type=text], input[type=number], select { font:inherit; color:var(--text); background:transparent; border:1px solid var(--line); border-radius:6px; padding:5px 8px; box-sizing:border-box; }
+  select option { color:#111; background:#fff; }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:500; font-size:12px; white-space:nowrap; }
+  td input[type=number] { width:84px; } td input[type=text] { width:100%; min-width:9rem; }
+  .swatch { display:inline-block; width:22px; height:22px; border-radius:5px; border:1px solid var(--line); vertical-align:middle; }
+  .ok { color:var(--accent); } .warn { color:var(--warn); } .err { color:var(--bad); } .muted { color:var(--muted); }
+  #msg { min-height:1.4em; margin-top:10px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<h1>HueForge Export</h1>
+<p>Your owned filaments as a HueForge library. A filament counts as owned while it has a spool that is not empty or archived.</p>
+
+<section>
+  <div class="row">
+    <strong class="grow" id="summary">Loading…</strong>
+    <button class="primary" id="download" disabled>Download library</button>
+  </div>
+  <div id="msg" role="status"></div>
+</section>
+
+<section>
+  <div class="row" style="margin-bottom:10px">
+    <h2 class="grow">Filaments</h2>
+    <label>Show <select id="filter"><option value="all">all</option><option value="no_td">needs a TD</option><option value="exported">exported</option></select></label>
+    <label class="file">Fill TDs from a HueForge file<input type="file" id="file" accept=".json,application/json" /></label>
+  </div>
+  <p>TD and brand save when you leave the field. Clear the brand to go back to the automatic one.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Export</th><th>Color</th><th>Brand</th><th>Name</th><th>Type</th><th>TD (mm)</th><th>Status</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+</section>
+
+<section id="matches" hidden>
+  <h2>TDs found in the file</h2>
+  <p id="match-info"></p>
+  <div class="scroll"><table>
+    <thead><tr><th>Use</th><th>Your filament</th><th>HueForge entry</th><th>Current TD</th><th>New TD</th><th>Match</th></tr></thead>
+    <tbody id="match-rows"></tbody>
+  </table></div>
+  <div class="row" style="margin-top:12px"><button class="primary" id="match-save">Save selected TDs</button><button id="match-cancel">Cancel</button></div>
+</section>
+
+<section id="feed" hidden>
+  <h2>Automatic updates</h2>
+  <p>FilaMan can host this library so HueForge checks it for updates. In HueForge, open Filaments, Manage Community Sources, Add Source, and paste the address. New filaments arrive there as not owned: mark each one as owned once and HueForge remembers it. Anyone who has the address can read this list without signing in.</p>
+  <div class="row">
+    <input type="text" class="grow" id="feed-url" aria-label="Library address" readonly hidden />
+    <button id="feed-copy" hidden>Copy</button>
+    <button id="feed-new" hidden>New address</button>
+    <button id="feed-toggle"></button>
+  </div>
+</section>
+
+<section id="setup" hidden>
+  <h2>Show the TD on filament pages</h2>
+  <p>Adds the TD, HueForge brand and "leave out" fields to FilaMan's own filament form. This page works without it.</p>
+  <button id="setup-go">Add the fields</button>
+</section>
+
+<script>
+(function () {
+  'use strict';
+  var API = '/api/v1/hueforge-export', items = [], matches = [], feed = null;
+  var $ = function (id) { return document.getElementById(id); };
+  var PROBLEMS = { no_td: 'Needs a TD', no_color: 'No color assigned', multicolor: 'Multicolor, not supported yet' };
+
+  function el(tag, props, children) {
+    var node = Object.assign(document.createElement(tag), props || {});
+    (children || []).forEach(function (c) { node.append(c); });
+    return node;
+  }
+  function say(text, bad) { $('msg').textContent = text || ''; $('msg').className = bad ? 'err' : 'ok'; }
+  function api(method, path, body) {
+    var options = { method: method, credentials: 'include', cache: 'no-store', headers: {} };
+    if (body !== undefined) { options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body); }
+    if (method !== 'GET') {
+      var m = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/);
+      options.headers['X-CSRF-Token'] = m ? decodeURIComponent(m[1]) : '';
+    }
+    return fetch(API + path, options).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (data) {
+        if (r.ok) return data;
+        var d = data && (data.detail || data);
+        var error = new Error(Array.isArray(d) ? 'That value is not valid.' : (d && d.message) || 'Request failed (' + r.status + ')');
+        error.status = r.status;
+        throw error;
+      });
+    });
+  }
+  function fail(e) { say(e.message, true); }
+  function swatch(color) { var s = el('span', { className: 'swatch', title: color || 'none' }); if (color) s.style.background = color; return s; }
+
+  function save(change, text) {
+    return api('PUT', '/filaments', { items: Array.isArray(change) ? change : [change] })
+      .then(function () { say(text || 'Saved.'); return load(); })
+      .catch(function (e) { return load().then(function () { fail(e); }); });
+  }
+
+  function render() {
+    var out = items.filter(function (i) { return i.exported; }).length;
+    var missing = items.filter(function (i) { return !i.excluded && i.problems.indexOf('no_td') >= 0; }).length;
+    $('summary').textContent = out + ' of ' + items.length + ' owned filaments ready' + (missing ? ', ' + missing + ' need a TD' : '');
+    $('download').disabled = !out;
+    var mode = $('filter').value;
+    var shown = items.filter(function (i) { return mode === 'all' || (mode === 'exported' ? i.exported : i.problems.indexOf('no_td') >= 0); });
+    $('rows').replaceChildren.apply($('rows'), shown.map(function (i) {
+      var label = i.brand + ' ' + i.name + ' ' + i.type;
+      var use = el('input', { type: 'checkbox', checked: !i.excluded, ariaLabel: 'Export ' + label });
+      use.onchange = function () { save({ id: i.id, excluded: !use.checked }); };
+      var brand = el('input', { type: 'text', value: i.brand, placeholder: i.default_brand, maxLength: 200, ariaLabel: 'Brand of ' + label });
+      brand.onchange = function () { var v = brand.value.trim(); save({ id: i.id, brand: v === i.default_brand ? null : v || null }); };
+      var td = el('input', { type: 'number', min: '0.01', max: '100', step: 'any', value: i.td == null ? '' : i.td, ariaLabel: 'TD of ' + label });
+      td.onchange = function () {
+        if (td.validity.badInput || (td.value !== '' && !(Number(td.value) > 0))) { say('TD must be a number above 0.', true); return; }
+        save({ id: i.id, td: td.value === '' ? null : Number(td.value) });
+      };
+      var state = i.excluded ? ['Left out', 'muted'] : i.problems.length ? [i.problems.map(function (p) { return PROBLEMS[p] || p; }).join(', '), 'warn'] : ['Ready', 'ok'];
+      return el('tr', {}, [el('td', {}, [use]), el('td', {}, [swatch(i.color)]), el('td', {}, [brand]), el('td', { textContent: i.name }),
+        el('td', { textContent: i.type }), el('td', {}, [td]), el('td', { textContent: state[0], className: state[1] })]);
+    }));
+  }
+  function load() {
+    return api('GET', '/preview').then(function (data) { items = data.items; $('setup').hidden = data.fields_ready; render(); }).catch(fail);
+  }
+
+  $('filter').onchange = render;
+  $('download').onclick = function () { location.href = API + '/library.json'; };
+  $('setup-go').onclick = function () { api('POST', '/setup-fields').then(function () { say('Fields added.'); return load(); }).catch(fail); };
+
+  $('file').onchange = function () {
+    var file = this.files[0]; this.value = '';
+    if (!file) return;
+    file.text().then(function (text) {
+      var data; try { data = JSON.parse(text.replace(/^\uFEFF/, '')); } catch (e) { data = null; }
+      if (!data || !Array.isArray(data.Filaments)) throw new Error('That is not a HueForge filament library.');
+      return api('POST', '/match', { Filaments: data.Filaments });
+    }).then(function (data) {
+      matches = data.matches;
+      $('matches').hidden = false; $('match-save').disabled = !matches.length;
+      $('match-info').textContent = matches.length ? 'Exact matches that fill an empty TD are ticked. Check the others before you tick them.' : 'No owned filament matches an entry in this file.';
+      $('match-rows').replaceChildren.apply($('match-rows'), matches.map(function (m) {
+        var i = items.find(function (x) { return x.id === m.id; }) || { brand: '', name: '', type: '' };
+        m.box = el('input', { type: 'checkbox', checked: m.confidence === 'exact' && i.td == null, ariaLabel: 'Use TD ' + m.td + ' for ' + i.brand + ' ' + i.name });
+        // One TD per filament: ticking one suggestion clears the others.
+        m.box.onchange = function () { if (m.box.checked) matches.forEach(function (o) { if (o !== m && o.id === m.id) o.box.checked = false; }); };
+        return el('tr', {}, [el('td', {}, [m.box]), el('td', {}, [swatch(i.color), ' ' + i.brand + ' ' + i.name + ' (' + i.type + ')']),
+          el('td', {}, [swatch(m.color), ' ' + m.brand + ' ' + m.name + ' (' + m.type + ')']), el('td', { textContent: i.td == null ? '–' : i.td }),
+          el('td', { textContent: m.td }), el('td', { textContent: m.confidence === 'exact' ? 'Exact' : 'Check', className: m.confidence === 'exact' ? 'ok' : 'warn' })]);
+      }));
+      $('matches').scrollIntoView({ block: 'nearest' });
+    }).catch(fail);
+  };
+  $('match-cancel').onclick = function () { $('matches').hidden = true; };
+  $('match-save').onclick = function () {
+    var chosen = matches.filter(function (m) { return m.box.checked; }).map(function (m) { return { id: m.id, td: m.td }; });
+    if (!chosen.length) { say('Tick at least one TD first.', true); return; }
+    save(chosen, chosen.length + ' TDs saved.').then(function () { $('matches').hidden = true; });
+  };
+
+  function showFeed(data) {
+    feed = data; $('feed').hidden = false;
+    ['feed-url', 'feed-copy', 'feed-new'].forEach(function (id) { $(id).hidden = !data.enabled; });
+    $('feed-url').value = data.url || '';
+    $('feed-toggle').textContent = data.enabled ? 'Turn off' : 'Turn on';
+  }
+  function setFeed(body) { api('PUT', '/feed', body).then(showFeed).catch(fail); }
+  $('feed-toggle').onclick = function () { setFeed({ enabled: !feed.enabled }); };
+  $('feed-new').onclick = function () { setFeed({ enabled: true, new_address: true }); say('New address created. The old one no longer works.'); };
+  $('feed-copy').onclick = function () {
+    // The clipboard API needs https, which home servers often lack.
+    $('feed-url').select();
+    if (document.execCommand('copy')) say('Address copied.');
+  };
+
+  load();
+  api('GET', '/feed').then(showFeed).catch(function (e) { if (e.status !== 403) fail(e); });
+})();
+</script>
+</body>
+</html>

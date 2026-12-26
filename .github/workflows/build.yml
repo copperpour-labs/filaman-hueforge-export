@@ -1,0 +1,31 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+      - run: PYTHONPATH=. pytest -q tests
+      - run: python -m compileall -q hueforge_export
+      - run: scripts/build.sh
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip="dist/hueforge_export-${GITHUB_REF_NAME#v}.zip"
+          test -f "$zip" || { echo "Tag does not match the version in plugin.json" >&2; exit 1; }
+          gh release create "$GITHUB_REF_NAME" "$zip" --verify-tag --title "HueForge Export ${GITHUB_REF_NAME#v}" --generate-notes
