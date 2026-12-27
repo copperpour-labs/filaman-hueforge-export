@@ -193,6 +193,9 @@ def _base_url(request: Request) -> str:
     first = lambda name: request.headers.get(name, "").split(",")[0].strip()  # noqa: E731
     scheme = first("x-forwarded-proto") or request.url.scheme
     host = first("x-forwarded-host") or first("host") or request.url.netloc
+    # FilaMan's own nginx forwards the host without its port. Only Host still has it then.
+    if first("host").startswith(f"{host}:"):
+        host = first("host")
     # PUBLIC_URL may carry a sub-path that the proxy strips, so prefer it for the same host.
     if urlsplit(settings.public_url).netloc.lower() == host.lower():
         return settings.public_url
